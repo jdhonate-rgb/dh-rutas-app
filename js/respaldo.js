@@ -2,6 +2,7 @@
 import { h, icon, toast, fail, busy, hoyCO } from './lib.js';
 import { S, sb, q, isAdmin } from './state.js';
 import { crearXlsx, descargar } from './xlsx.js';
+import { hojasLegibles } from './cartera.js';
 
 // [nombre de la hoja, tabla o vista, orden para paginar]
 const HOJAS = [
@@ -45,27 +46,36 @@ function hoja(nombre, filas) {
 }
 
 export async function generarRespaldo(progreso) {
-  const hojas = [], conteo = {};
+  const hojas = [], conteo = {}, datos = {};
   const lista = HOJAS.filter((x) => isAdmin() || x[1] !== 'auditoria');   // la auditoría solo la lee el administrador
   for (let i = 0; i < lista.length; i++) {
     const [nombre, tabla, orden] = lista[i];
     progreso && progreso(`Leyendo ${nombre} (${i + 1} de ${lista.length})…`);
     const filas = await leerTodo(tabla, orden);
-    conteo[nombre] = filas.length;
+    conteo[nombre] = filas.length; datos[tabla] = filas;
     hojas.push(hoja(nombre, filas));
   }
   const ahora = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
+  const L = hojasLegibles(datos, hoyCO());
   const info = [
     [{ v: 'Respaldo de ' + (S.cfg.EMPRESA_NOMBRE || 'la empresa'), e: 'tit' }],
     [{ v: 'Generado: ' + ahora + ' (hora Colombia) por ' + (S.profile.nombre || '') }],
-    [{ v: 'Cada hoja es una tabla con todo su historial. Las contraseñas no hacen parte del respaldo.' + (isAdmin() ? '' : ' La hoja de auditoría solo la incluye el respaldo del administrador.') }],
     [],
-    [{ v: 'Hoja', e: 'h' }, { v: 'Filas', e: 'h' }],
+    [{ v: 'Situación de la cartera', e: 'h' }, { v: '', e: 'h' }],
+    ...L.resumen.map(([k, v]) => [{ v: k }, typeof v === 'number' && /valor|saldo|cobrado/i.test(k) ? { t: 'n', v, e: 'm' } : { t: 'n', v }]),
+    [],
+    [{ v: 'Cómo leer este archivo', e: 'h' }, { v: '', e: 'h' }],
+    [{ v: 'Cartera: una fila por préstamo, con los datos del cliente, cuotas pagadas y pendientes, saldo y fechas.' }],
+    [{ v: 'Historial de pagos: todos los pagos recibidos, del más reciente al más antiguo.' }],
+    [{ v: 'Las demás hojas son los datos completos del sistema, pensados para migrarlos.' + (isAdmin() ? '' : ' La hoja de auditoría solo la incluye el respaldo del administrador.') }],
+    [{ v: 'Las contraseñas no hacen parte del respaldo.' }],
+    [],
+    [{ v: 'Hoja de datos', e: 'h' }, { v: 'Filas', e: 'h' }],
     ...Object.entries(conteo).map(([k, n]) => [{ v: k }, { t: 'n', v: n }])
   ];
   const archivo = 'respaldo-' + hoyCO() + '-' + new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' }).replace(':', '') + '.xlsx';
   progreso && progreso('Armando el archivo de Excel…');
-  descargar(crearXlsx([{ nombre: 'Resumen', anchos: [280, 100], filas: info }, ...hojas]), archivo);
+  descargar(crearXlsx([{ nombre: 'Resumen', anchos: [330, 120], filas: info }, L.cartera, L.historial, ...hojas]), archivo);
   let anotado = true;
   try { await q(sb.rpc('registrar_respaldo', { p_detalle: { archivo, filas: conteo } })); } catch (e) { anotado = false; }
   return { archivo, conteo, anotado };
