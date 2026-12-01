@@ -82,8 +82,33 @@ export function respaldo(ctx) {
       toast('Respaldo descargado');
     } catch (err) { estado.textContent = ''; fail(err); }
   }) } }, icon('file', 20), 'Generar respaldo (Excel)');
+  const auto = h('div', { class: 'panel' }, h('p', { class: 'muted small' }, 'Cargando respaldos automáticos…'));
+  if (isAdmin()) cargarAutomaticos(auto);
   ctx.view.replaceChildren(h('div', { class: 'stack' }, h('div', { class: 'panel' },
     h('p', {}, 'Descarga un archivo de Excel con toda la información del sistema: clientes, préstamos, cuotas, pagos, cajas, cuentas, movimientos, gastos, liquidaciones, usuarios' + (isAdmin() ? ' y auditoría.' : '.')),
     h('p', { class: 'muted small' }, 'Es una copia de ese momento. Guárdala en un lugar seguro: contiene datos personales y financieros. Las contraseñas no se incluyen. Cada respaldo queda anotado en la auditoría.'),
-    btn, estado)));
+    btn, estado), isAdmin() ? h('div', { class: 'section' }, h('h3', {}, 'Respaldos automáticos'), auto) : null));
+}
+
+const MB = (n) => (n / 1048576).toFixed(1) + ' MB';
+async function cargarAutomaticos(caja) {
+  try {
+    const { data, error } = await sb.storage.from('respaldos').list('', { limit: 60, sortBy: { column: 'created_at', order: 'desc' } });
+    if (error) throw error;
+    const archivos = (data || []).filter((o) => /\.xlsx$/.test(o.name));
+    const hace = archivos.length ? (Date.now() - new Date(archivos[0].created_at).getTime()) / 36e5 : null;
+    const aviso = hace == null ? 'Todavía no hay respaldos automáticos. El primero se genera esta noche a las 11:00 p. m.'
+      : hace > 36 ? 'Atención: el último respaldo automático es de hace ' + Math.floor(hace / 24) + ' días. Revisa que la tarea nocturna esté funcionando.' : null;
+    caja.replaceChildren(
+      h('p', { class: 'muted small' }, 'Se generan solos cada noche a las 11:00 p. m. y se guardan 30 días. Incluyen la auditoría.'),
+      aviso ? h('p', { class: hace == null ? 'muted small' : 'hint', style: hace == null ? {} : { color: 'var(--bad)' } }, aviso) : null,
+      ...archivos.map((o) => h('div', { class: 'line' },
+        h('div', { class: 'grow' }, h('div', {}, new Date(o.created_at).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'short' })),
+          h('div', { class: 'small muted' }, o.name + (o.metadata && o.metadata.size ? ' · ' + MB(o.metadata.size) : ''))),
+        h('button', { class: 'btn small', on: { click: (e) => busy(e.currentTarget, async () => {
+          const r = await sb.storage.from('respaldos').createSignedUrl(o.name, 120, { download: o.name });
+          if (r.error) throw r.error;
+          const a = document.createElement('a'); a.href = r.data.signedUrl; a.download = o.name; document.body.append(a); a.click(); a.remove();
+        }) } }, 'Descargar'))));
+  } catch (e) { caja.replaceChildren(h('p', { class: 'muted small' }, 'No se pudo cargar la lista de respaldos automáticos.')); }
 }
