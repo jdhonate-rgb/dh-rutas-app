@@ -1,6 +1,6 @@
 // Respaldo completo en Excel (solo administrador): una hoja por tabla, con todo el historial.
 import { h, icon, toast, fail, busy, hoyCO } from './lib.js';
-import { S, sb, q } from './state.js';
+import { S, sb, q, isAdmin } from './state.js';
 import { crearXlsx, descargar } from './xlsx.js';
 
 // [nombre de la hoja, tabla o vista, orden para paginar]
@@ -46,9 +46,10 @@ function hoja(nombre, filas) {
 
 export async function generarRespaldo(progreso) {
   const hojas = [], conteo = {};
-  for (let i = 0; i < HOJAS.length; i++) {
-    const [nombre, tabla, orden] = HOJAS[i];
-    progreso && progreso(`Leyendo ${nombre} (${i + 1} de ${HOJAS.length})…`);
+  const lista = HOJAS.filter((x) => isAdmin() || x[1] !== 'auditoria');   // la auditoría solo la lee el administrador
+  for (let i = 0; i < lista.length; i++) {
+    const [nombre, tabla, orden] = lista[i];
+    progreso && progreso(`Leyendo ${nombre} (${i + 1} de ${lista.length})…`);
     const filas = await leerTodo(tabla, orden);
     conteo[nombre] = filas.length;
     hojas.push(hoja(nombre, filas));
@@ -57,7 +58,7 @@ export async function generarRespaldo(progreso) {
   const info = [
     [{ v: 'Respaldo de ' + (S.cfg.EMPRESA_NOMBRE || 'la empresa'), e: 'tit' }],
     [{ v: 'Generado: ' + ahora + ' (hora Colombia) por ' + (S.profile.nombre || '') }],
-    [{ v: 'Cada hoja es una tabla con todo su historial. Las contraseñas no hacen parte del respaldo.' }],
+    [{ v: 'Cada hoja es una tabla con todo su historial. Las contraseñas no hacen parte del respaldo.' + (isAdmin() ? '' : ' La hoja de auditoría solo la incluye el respaldo del administrador.') }],
     [],
     [{ v: 'Hoja', e: 'h' }, { v: 'Filas', e: 'h' }],
     ...Object.entries(conteo).map(([k, n]) => [{ v: k }, { t: 'n', v: n }])
@@ -82,7 +83,7 @@ export function respaldo(ctx) {
     } catch (err) { estado.textContent = ''; fail(err); }
   }) } }, icon('file', 20), 'Generar respaldo (Excel)');
   ctx.view.replaceChildren(h('div', { class: 'stack' }, h('div', { class: 'panel' },
-    h('p', {}, 'Descarga un archivo de Excel con toda la información del sistema: clientes, préstamos, cuotas, pagos, cajas, cuentas, movimientos, gastos, liquidaciones, usuarios y auditoría.'),
+    h('p', {}, 'Descarga un archivo de Excel con toda la información del sistema: clientes, préstamos, cuotas, pagos, cajas, cuentas, movimientos, gastos, liquidaciones, usuarios' + (isAdmin() ? ' y auditoría.' : '.')),
     h('p', { class: 'muted small' }, 'Es una copia de ese momento. Guárdala en un lugar seguro: contiene datos personales y financieros. Las contraseñas no se incluyen. Cada respaldo queda anotado en la auditoría.'),
     btn, estado)));
 }
