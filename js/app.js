@@ -21,7 +21,7 @@ const ROUTES = [
   [/^#\/liquidaciones$/, F.liquidaciones, 'staff'], [/^#\/liquidacion\/([^/?]+)$/, F.liquidacion, 'staff'],
   [/^#\/mas$/, A.mas, 'staff'], [/^#\/actividad$/, A.actividad, 'staff'],
   [/^#\/reportes$/, RP.indice, 'staff'], [/^#\/reportes\/([^/?]+)$/, RP.reporte, 'staff'],
-  [/^#\/usuarios$/, A.usuarios, 'admin'], [/^#\/rutas$/, A.rutas, 'admin'], [/^#\/config$/, A.config, 'admin'], [/^#\/respaldo$/, RE.respaldo, 'admin']
+  [/^#\/usuarios$/, A.usuarios, 'admin'], [/^#\/rutas$/, A.rutas, 'admin'], [/^#\/config$/, A.config, 'admin'], [/^#\/respaldo$/, RE.respaldo, 'staff']
 ];
 const MAS_GRUPO = /^#\/(mas|auditoria|clientes|cliente|gastos|resumen|liquidaciones|liquidacion|actividad|reportes|usuarios|rutas|config|respaldo)/;
 
