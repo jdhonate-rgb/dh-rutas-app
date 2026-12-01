@@ -7,6 +7,7 @@ import * as M from './gestion.js';
 import * as F from './finanzas.js';
 import * as A from './admin.js';
 import * as RP from './reportes.js';
+import * as RE from './respaldo.js';
 
 const root = document.getElementById('app');
 let top, view, nav;
@@ -20,9 +21,9 @@ const ROUTES = [
   [/^#\/liquidaciones$/, F.liquidaciones, 'staff'], [/^#\/liquidacion\/([^/?]+)$/, F.liquidacion, 'staff'],
   [/^#\/mas$/, A.mas, 'staff'], [/^#\/actividad$/, A.actividad, 'staff'],
   [/^#\/reportes$/, RP.indice, 'staff'], [/^#\/reportes\/([^/?]+)$/, RP.reporte, 'staff'],
-  [/^#\/usuarios$/, A.usuarios, 'admin'], [/^#\/rutas$/, A.rutas, 'admin'], [/^#\/config$/, A.config, 'admin']
+  [/^#\/usuarios$/, A.usuarios, 'admin'], [/^#\/rutas$/, A.rutas, 'admin'], [/^#\/config$/, A.config, 'admin'], [/^#\/respaldo$/, RE.respaldo, 'admin']
 ];
-const MAS_GRUPO = /^#\/(mas|auditoria|clientes|cliente|gastos|resumen|liquidaciones|liquidacion|actividad|reportes|usuarios|rutas|config)/;
+const MAS_GRUPO = /^#\/(mas|auditoria|clientes|cliente|gastos|resumen|liquidaciones|liquidacion|actividad|reportes|usuarios|rutas|config|respaldo)/;
 
 function navItems() {
   if (isStaff()) return [['#/ruta', 'route', 'Ruta'], ['#/caja', 'box', 'Caja'], ['#/prestamos', 'cash', 'Préstamos'], ['#/cuentas', 'bank', 'Cuentas'], ['#/mas', 'grid', 'Más']];
