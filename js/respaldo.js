@@ -100,25 +100,20 @@ export function respaldo(ctx) {
     btn, estado), isAdmin() ? h('div', { class: 'section' }, h('h3', {}, 'Respaldos automáticos'), auto) : null));
 }
 
-const MB = (n) => (n / 1048576).toFixed(1) + ' MB';
 async function cargarAutomaticos(caja) {
   try {
-    const { data, error } = await sb.storage.from('respaldos').list('', { limit: 60, sortBy: { column: 'created_at', order: 'desc' } });
+    const { data, error } = await sb.from('auditoria').select('fecha_hora,operacion,detalle').eq('tabla', 'respaldo').in('operacion', ['RESPALDO_AUTO', 'RESPALDO_ERROR']).order('fecha_hora', { ascending: false }).limit(14);
     if (error) throw error;
-    const archivos = (data || []).filter((o) => /\.xlsx$/.test(o.name));
-    const hace = archivos.length ? (Date.now() - new Date(archivos[0].created_at).getTime()) / 36e5 : null;
-    const aviso = hace == null ? 'Todavía no hay respaldos automáticos. El primero se genera esta noche a las 11:00 p. m.'
-      : hace > 36 ? 'Atención: el último respaldo automático es de hace ' + Math.floor(hace / 24) + ' días. Revisa que la tarea nocturna esté funcionando.' : null;
+    const ultimoOk = (data || []).find((x) => x.operacion === 'RESPALDO_AUTO');
+    const hace = ultimoOk ? (Date.now() - new Date(ultimoOk.fecha_hora).getTime()) / 36e5 : null;
+    const aviso = !data.length ? 'Todavía no se ha enviado ningún respaldo automático.'
+      : hace == null || hace > 36 ? 'Atención: no hay un respaldo enviado en las últimas 36 horas. Revisa los errores de abajo o avísale a soporte.' : null;
     caja.replaceChildren(
-      h('p', { class: 'muted small' }, 'Se generan solos cada noche a las 11:00 p. m. y se guardan 30 días. Incluyen la auditoría.'),
-      aviso ? h('p', { class: hace == null ? 'muted small' : 'hint', style: hace == null ? {} : { color: 'var(--bad)' } }, aviso) : null,
-      ...archivos.map((o) => h('div', { class: 'line' },
-        h('div', { class: 'grow' }, h('div', {}, new Date(o.created_at).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'short' })),
-          h('div', { class: 'small muted' }, o.name + (o.metadata && o.metadata.size ? ' · ' + MB(o.metadata.size) : ''))),
-        h('button', { class: 'btn small', on: { click: (e) => busy(e.currentTarget, async () => {
-          const r = await sb.storage.from('respaldos').createSignedUrl(o.name, 120, { download: o.name });
-          if (r.error) throw r.error;
-          const a = document.createElement('a'); a.href = r.data.signedUrl; a.download = o.name; document.body.append(a); a.click(); a.remove();
-        }) } }, 'Descargar'))));
-  } catch (e) { caja.replaceChildren(h('p', { class: 'muted small' }, 'No se pudo cargar la lista de respaldos automáticos.')); }
+      h('p', { class: 'muted small' }, 'Cada noche a las 10:00 p. m. el sistema envía el Excel completo, con auditoría, al correo de la empresa. No se guarda en el sistema.'),
+      aviso ? h('p', { class: 'hint', style: { color: 'var(--bad)' } }, aviso) : null,
+      ...data.map((x) => h('div', { class: 'line' },
+        h('div', { class: 'grow' },
+          h('div', {}, new Date(x.fecha_hora).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'short' })),
+          h('div', { class: 'small muted' }, x.operacion === 'RESPALDO_AUTO' ? 'Enviado a ' + ((x.detalle && x.detalle.enviado_a) || 'el correo de la empresa') : 'No se pudo enviar: ' + ((x.detalle && x.detalle.error) || 'error desconocido'))))));
+  } catch (e) { caja.replaceChildren(h('p', { class: 'muted small' }, 'No se pudo cargar el estado de los respaldos automáticos.')); }
 }
