@@ -4,7 +4,7 @@ import { S, sb, q, isStaff, nombreDe, esCob } from './state.js';
 import { cuentaSesion } from './admin.js';
 import { SEL_PRESTAMOS, SEL_PAGOS, SEL_GASTOS } from './movs.js';
 
-const CATS = ['Gasolina', 'Alimentación', 'Reparación de moto', 'Transporte', 'Papelería', 'Otros'];
+const CATS = ['Gasolina', 'Alimentación', 'Reparación de moto', 'Transporte', '4x1000', 'Otros'];
 
 export async function gastos(ctx) {
   const { view } = ctx;
