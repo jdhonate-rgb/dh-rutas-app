@@ -1,6 +1,6 @@
 // Reportes para imprimir (PDF) y exportar a Excel. Solo administrador y supervisor.
 import { h, icon, money, num, hoyCO, addDays, inicioSemana, fail, empty, skeleton, busy, toast } from './lib.js';
-import { S, sb, q, esCob } from './state.js';
+import { S, sb, q, esCob, isAdmin } from './state.js';
 import { crearXlsx, descargar } from './xlsx.js';
 
 // ------------------------------------------------------------ utilidades
@@ -83,9 +83,27 @@ function pasa(x, f) {
     (!f.estado || x.estado_k === f.estado) && (!f.tipo || x.tipo_k === f.tipo);
 }
 
+
+/** Préstamos eliminados (anulados): ya no existen en la tabla; se reconstruyen desde la auditoría. Solo la lee el administrador. */
+async function prestamosEliminados(f, cat) {
+  const aud = await todo(() => sb.from('auditoria').select('id_registro,fecha_hora,usuario_id,operacion,detalle').eq('tabla', 'prestamos').in('operacion', ['DELETE', 'ELIMINAR']).order('fecha_hora', { ascending: false }));
+  const motivo = {};
+  aud.filter((a) => a.operacion === 'ELIMINAR').forEach((a) => { if (!(a.id_registro in motivo)) motivo[a.id_registro] = (a.detalle && a.detalle.motivo) || ''; });
+  const cuando = (iso) => new Date(iso).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' });
+  return aud.filter((a) => a.operacion === 'DELETE' && a.detalle).map((a) => {
+    const d = a.detalle, cl = cat.cliente[d.cliente_id] || {};
+    return { fecha: d.fecha_desembolso, cliente: cl.nombre_completo || '(cliente no encontrado)', cobrador: cat.perfil[d.cobrador_id] || '', ruta: cat.ruta[d.ruta_id] || '',
+      cobrador_id: d.cobrador_id, ruta_id: d.ruta_id, modalidad_k: d.modalidad, tipo_k: d.tipo_operacion,
+      modalidad: cap(d.modalidad), tipo: TIPOS[d.tipo_operacion] || d.tipo_operacion, medio: cap(d.medio_desembolso || 'EFECTIVO'), estado: 'Eliminado',
+      prestado: +d.valor_prestado, papeleria: +d.valor_papeleria, entregado: +d.valor_entregado, saldo: +d.saldo,
+      eliminado_el: cuando(a.fecha_hora), por: cat.perfil[a.usuario_id] || '', motivo: motivo[a.id_registro] || '(sin motivo)' };
+  }).filter((x) => (!f.desde || x.fecha >= f.desde) && (!f.hasta || x.fecha <= f.hasta) && (!f.cobrador || x.cobrador_id === f.cobrador) && (!f.ruta || x.ruta_id === f.ruta) &&
+    (!f.modalidad || x.modalidad_k === f.modalidad) && (!f.tipo || x.tipo_k === f.tipo));
+}
+
 function resumen(titulo, filas, campo, sumas = []) {
   if (!sumas.length) sumas = ['prestado', 'total', 'saldo'];
-  const T = { prestado: 'Prestado', total: 'Total a cobrar', saldo: 'Saldo', valor: 'Valor', programado: 'Valor cuotas', pagado: 'Pagado', entra: 'Entra', sale: 'Sale',
+  const T = { prestado: 'Prestado', entregado: 'Entregado', total: 'Total a cobrar', saldo: 'Saldo', valor: 'Valor', programado: 'Valor cuotas', pagado: 'Pagado', entra: 'Entra', sale: 'Sale',
     gan_pactada: 'Ganancia pactada', gan_cobrada: 'Ganancia cobrada', gan_calle: 'Ganancia en la calle', gan_trasl: 'Trasladada a nuevo préstamo' };
   const g = new Map();
   filas.forEach((r) => {
@@ -335,6 +353,13 @@ const REPORTES = [
   { id: 'prestamos', titulo: 'Préstamos', icono: 'cash', desc: 'Todos los préstamos con filtros por frecuencia, estado, tipo, cobrador y ruta. Cuotas pagadas y pendientes.',
     usa: ['desde', 'hasta', 'cobrador', 'ruta', 'modalidad', 'estado', 'tipo'], fechas: 'Fecha de desembolso', def: '',
     async run(f, cat) {
+      if (f.estado === 'ELIMINADO') {
+        const el = await prestamosEliminados(f, cat);
+        return { cols: [C('Fecha desembolso', 'fecha', 'd'), C('Cliente', 'cliente'), C('Cobrador', 'cobrador'), C('Modalidad', 'modalidad'), C('Tipo', 'tipo'), C('Medio', 'medio'),
+          C('Prestado', 'prestado', 'm', 1), C('Papelería', 'papeleria', 'm', 1), C('Entregado', 'entregado', 'm', 1), C('Eliminado el', 'eliminado_el'), C('Eliminado por', 'por'), C('Motivo', 'motivo')],
+          rows: el, extras: [resumen('Resumen por quién eliminó', el, 'por', ['prestado', 'entregado']), resumen('Resumen por tipo de operación', el, 'tipo', ['prestado', 'entregado'])],
+          nota: 'Préstamos eliminados (anulados): ya no cuentan en la cartera. Al eliminarlos se reversaron su desembolso, papelería y cobros. El valor entregado es lo que salió de la cuenta o de la caja antes de eliminarlo.' };
+      }
       const rows = await prestamosBase(f, cat, true);
       return { cols: [C('Fecha', 'fecha', 'd'), C('Cliente', 'cliente'), C('Documento', 'documento'), C('Teléfono', 'telefono'), C('Cobrador', 'cobrador'), C('Ruta', 'ruta'),
         C('Modalidad', 'modalidad'), C('Tipo', 'tipo'), C('Estado', 'estado'), C('Prestado', 'prestado', 'm', 1), C('% Int.', 'pct', 'p'), C('Interés', 'interes', 'm', 1),
@@ -500,7 +525,8 @@ const OPC = {
 };
 const ETQ = { desde: 'Desde', hasta: 'Hasta', cobrador: 'Cobrador', ruta: 'Ruta', modalidad: 'Frecuencia de pago', estado: 'Estado del préstamo', tipo: 'Tipo de operación', cuotas: 'Cuotas', cuenta: 'Cuenta', metodo: 'Método de pago' };
 
-function opciones(k, cat) {
+function opciones(k, cat, rep) {
+  if (k === 'estado' && rep && rep.id === 'prestamos' && isAdmin()) return [...OPC.estado, ['ELIMINADO', 'Eliminados (anulados)']];   // la auditoría solo la lee el administrador
   if (OPC[k]) return OPC[k];
   if (k === 'cobrador') return [['', 'Todos'], ...S.profiles.filter((p) => esCob(p)).map((p) => [p.id, p.nombre])];
   if (k === 'ruta') return [['', 'Todas'], ...S.rutas.map((r) => [r.id, r.nombre])];
@@ -511,7 +537,7 @@ const textoFiltros = (rep, f, cat) => {
   const p = [];
   rep.usa.forEach((k) => {
     if (!f[k]) return;
-    const v = (k === 'desde' || k === 'hasta') ? dmy(f[k]) : (opciones(k, cat).find((o) => o[0] === f[k]) || [0, f[k]])[1];
+    const v = (k === 'desde' || k === 'hasta') ? dmy(f[k]) : (opciones(k, cat, rep).find((o) => o[0] === f[k]) || [0, f[k]])[1];
     p.push(`${ETQ[k]}: ${v}`);
   });
   return p.length ? p.join('  ·  ') : 'Sin filtros (todos los registros)';
@@ -563,7 +589,7 @@ export async function reporte(ctx) {
   const campo = (k) => {
     let el;
     if (k === 'desde' || k === 'hasta') el = h('input', { type: 'date', value: f[k], on: { change: () => { f[k] = el.value; } } });
-    else { el = h('select', { on: { change: () => { f[k] = el.value; } } }, opciones(k, cat).map(([v, t]) => h('option', { value: v }, t))); el.value = f[k]; }
+    else { el = h('select', { on: { change: () => { f[k] = el.value; } } }, opciones(k, cat, rep).map(([v, t]) => h('option', { value: v }, t))); el.value = f[k]; }
     inputs[k] = el;
     return h('label', { class: 'rep-campo' }, h('span', {}, ETQ[k]), el);
   };
