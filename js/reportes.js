@@ -357,7 +357,7 @@ const REPORTES = [
         return { cols: [C('Fecha desembolso', 'fecha', 'd'), C('Cliente', 'cliente'), C('Cobrador', 'cobrador'), C('Modalidad', 'modalidad'), C('Tipo', 'tipo'), C('Medio', 'medio'),
           C('Prestado', 'prestado', 'm', 1), C('Papelería', 'papeleria', 'm', 1), C('Entregado', 'entregado', 'm', 1), C('Eliminado el', 'eliminado_el'), C('Eliminado por', 'por'), C('Motivo', 'motivo'), C('¿Se volvió a ingresar?', 'reingresado'), C('Préstamo nuevo', 'nuevo')],
           rows: el, extras: [resumen('Resumen por quién eliminó', el, 'por', ['prestado', 'entregado']), resumen('¿Se volvió a ingresar?', el, 'reingresado', ['prestado', 'entregado']), resumen('Resumen por tipo de operación', el, 'tipo', ['prestado', 'entregado'])],
-          nota: 'Préstamos eliminados (anulados): ya no cuentan en la cartera. Al eliminarlos se reversaron su desembolso, papelería y cobros. 'Se volvió a ingresar' = el mismo cliente tiene otro préstamo creado en los 3 días siguientes. El valor entregado es lo que salió de la cuenta o de la caja antes de eliminarlo.' };
+          nota: 'Préstamos eliminados (anulados): ya no cuentan en la cartera. Al eliminarlos se reversaron su desembolso, papelería y cobros. "Se volvió a ingresar" = el mismo cliente tiene otro préstamo creado en los 3 días siguientes. El valor entregado es lo que salió de la cuenta o de la caja antes de eliminarlo.' };
       }
       const rows = await prestamosBase(f, cat, true);
       return { cols: [C('Fecha', 'fecha', 'd'), C('Cliente', 'cliente'), C('Documento', 'documento'), C('Teléfono', 'telefono'), C('Cobrador', 'cobrador'), C('Ruta', 'ruta'),
